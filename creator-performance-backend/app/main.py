@@ -12,6 +12,7 @@ from app.demo import router as demo_router
 from app.modules.module_c.config import get_settings
 from app.modules.module_c.schemas import Category, Report, TitleLanguage
 from app.modules.module_c.service import ThumbnailService
+from app.narrator import narrate_report
 from app.pp1 import analyze_a, analyze_b, combine, explain_c
 
 app = FastAPI(title="Sri Lankan Creator Assistant — Module C", version="0.1.0")
@@ -91,14 +92,10 @@ async def analyze_pp1(
 
         try:
             raw = await run_in_threadpool(service.analyze, data, title, category, title_language)
-            try:
-                explanation = await explain_c(raw, service.settings, consent_to_gemini)
-            except Exception:  # noqa: BLE001 - optional explanation failure must preserve measurements.
-                explanation = await explain_c(raw, service.settings, False)
-                explanation["writer"]["reason"] = "explanation_unavailable"
+            explanation = explain_c(raw)
             c = {"status": "completed", "maturity": "experimental", "raw": raw.model_dump(),
                  "measurements": raw.measurements, "findings": [f.model_dump() for f in raw.findings],
-                 "explanations": explanation["items"], "explanation_writer": explanation["writer"],
+                 "explanations": explanation["items"],
                  "limitations": raw.limitations}
         except Exception:  # noqa: BLE001 - isolate independent module failure.
             c = {"status": "failed", "maturity": "experimental", "measurements": {}, "findings": [],
@@ -109,12 +106,12 @@ async def analyze_pp1(
             b = {"status": "failed", "maturity": "experimental", "matches": [], "suggestions": [],
                  "limitations": ["Stored topic retrieval failed; no trend inference was made."]}
         try:
-            a = await analyze_a(title, description, thumbnail_text, transcript,
-                                transcript_complete, consent_to_gemini, service.settings)
+            a = await analyze_a(title, description, thumbnail_text, transcript, transcript_complete)
         except Exception:  # noqa: BLE001 - isolate independent module failure.
             a = {"status": "failed", "maturity": "experimental", "observations": [],
                  "thumbnail_text_source": "user_supplied" if thumbnail_text else "unavailable",
                  "limitations": ["Transcript comparison failed; no integrity conclusion was made."]}
-        return combine(a, b, c)
+        report = combine(a, b, c)
+        return await narrate_report(report, service.settings, consent_to_gemini)
     finally:
         await thumbnail.close()

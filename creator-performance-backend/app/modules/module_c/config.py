@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     writer: Literal["rules", "gemini"] = "rules"
     gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY", repr=False)
     gemini_model: str = "gemini-3.5-flash-lite"
-    writer_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    writer_timeout_seconds: float = Field(default=15, gt=0, le=30)
     gemini_requests_per_minute: int = Field(default=2, ge=0)
     gemini_requests_per_day: int = Field(default=20, ge=0)
     max_upload_bytes: int = 10 * 1024 * 1024

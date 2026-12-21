@@ -46,7 +46,13 @@ def safe_context(category, findings, recommendations):
 
 
 def validate_rewrite(raw: str, recommendations: list[Recommendation]):
-    parsed = RewriteResponse.model_validate_json(raw)
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) != {"recommendations"} or not isinstance(data["recommendations"], list):
+        raise ValueError("Rewrite response contains an unexpected shape.")
+    if any(not isinstance(item, dict) or set(item) != {"recommendation_id", "evidence_ids", "explanation"}
+           for item in data["recommendations"]):
+        raise ValueError("Rewrite items contain an unexpected shape.")
+    parsed = RewriteResponse.model_validate(data)
     originals = {item.id: item for item in recommendations}
     if len(parsed.recommendations) != len(originals):
         raise ValueError("Incomplete recommendation rewrite.")
@@ -120,7 +126,7 @@ class GeminiWriter:
             api_key=self.settings.gemini_api_key,
             vertexai=False,
             http_options=types.HttpOptions(
-                timeout=min(4000, int(self.settings.writer_timeout_seconds * 1000)),
+                timeout=max(10_000, int(self.settings.writer_timeout_seconds * 1000)),
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )

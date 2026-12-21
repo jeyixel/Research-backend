@@ -66,11 +66,11 @@ class Report(StrictModel):
     limitations: list[str]
 
 
-class Rewrite(StrictModel):
+class Rewrite(BaseModel):
     recommendation_id: str
     evidence_ids: list[str]
     explanation: str = Field(min_length=10, max_length=500)
 
 
-class RewriteResponse(StrictModel):
+class RewriteResponse(BaseModel):
     recommendations: list[Rewrite] = Field(min_length=1, max_length=6)

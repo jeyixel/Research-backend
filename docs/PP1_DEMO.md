@@ -5,7 +5,6 @@
 Use the existing environments and packages. From `Research-backend/creator-performance-backend`:
 
 ```powershell
-$env:MODULE_C_WRITER = "rules"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -18,7 +17,7 @@ npm.cmd run dev -- --hostname 127.0.0.1 --port 3000
 
 Open `http://127.0.0.1:3000/video-prediction`. If port 8000 is in use, run FastAPI on another port and set `VIDEO_PREDICTION_API_URL` to match. No trend collector, model training, package install, or live API key is needed for the default demo. The existing standalone Module C studio remains at `http://127.0.0.1:8000/`.
 
-Optional Gemini: set `MODULE_C_WRITER=gemini` and `GEMINI_API_KEY` in the backend's local environment or `.env`, then tick the consent checkbox in the page. **This can make a provider API call**; it remains off by default. A missing key, quota issue, timeout, invalid response, or no consent yields local explanations and the raw measurements. Only backend findings and approved explanation text are sent for Module C; the image is not sent for a separate visual assessment. For Module A, consent permits sending the supplied title, description, manually entered thumbnail text, and transcript for text comparison. Existing Module C rate and daily caps apply. `MODULE_C_GEMINI_MODEL` and `MODULE_C_WRITER_TIMEOUT_SECONDS` are optional backend settings.
+Gemini wording: set `MODULE_C_WRITER=gemini`, `GEMINI_API_KEY`, and (optionally) `MODULE_C_GEMINI_MODEL` in the backend's local environment or `.env`, restart FastAPI, then tick the consent checkbox in the page. **This makes one provider API call per analysis.** Gemini receives a JSON allowlist of the locally written summary, approved actions and evidence IDs, Module C findings and explanations, Module B suggestions, Module A local observations, and report limitations. It does not receive the image or raw form fields. Gemini only rewords these local results; Module A transcript comparison remains local. The backend checks returned IDs and wording, and falls back to local text for missing keys, quota limits, timeouts, invalid responses, disabled Gemini, or absent consent. Existing request and daily caps apply.
 
 ## Live example verified during implementation
 
@@ -39,8 +38,8 @@ The production Next.js build passed, and the built page and upload route both re
 ## What is implemented
 
 - **Module C:** Existing upload validation, measurements, CRAFT text-region geometry when available, CLIP retrieval, historical comparisons, rule recommendations, mobile preview, and standalone studio are preserved. New report keeps its raw response and adds separate explanations. Existing research-only outcome predictors remain unused.
-- **Gemini explanation:** Optional, consented wording of approved Module C measurement explanations. The adapter cannot change numeric measurements or finding IDs; invalid provider output falls back to rules. No Gemini call is required for the demo.
-- **Module A:** Optional Gemini text-to-text comparison when a transcript is marked complete and a key/consent is available. Structured categories and exact transcript excerpts are checked against the supplied text. With no Gemini, the local fallback reports limited term overlap only. A supplied transcript does not independently establish truth.
+- **Gemini wording:** One optional, consented request rewrites the unified summary, prioritized actions, and approved Module C explanations. It can change wording only; the backend retains findings, measurements, action order, evidence, and limitations. Invalid output falls back to local text.
+- **Module A:** Uses local term overlap to compare supplied wording with the transcript. It does not call Gemini or make a truth judgment. A supplied transcript does not independently establish truth.
 - **Module B:** Reads the existing SQLite topic database, calls Module B's keyword ranker without downloading an embedding model, and shows dated matches and sample provenance. Matching is experimental and does not prove a topic is trending or growing. Missing or unmatched data produces an explicit unavailable/limited result.
 - **Module F:** One backend response with independent A/B/C statuses, raw Module C values, suggestions, limitations, and up to five combined actions. D and E explicitly return unavailable.
 - **Frontend:** One page with upload, title, category, title language, optional description, manually entered thumbnail words, transcript, completeness and Gemini consent controls, and all six module sections. It uses `VIDEO_PREDICTION_API_URL` on the Next.js server only.
@@ -49,7 +48,7 @@ The production Next.js build passed, and the built page and upload route both re
 
 - The CLIP image/title cosine is an experimental similarity measurement for explicitly selected English titles. It is not an integrity judgment.
 - CRAFT detects possible text regions but does **not** recognize the words. Pretrained OCR recognition was skipped for PP1 because it adds model/dependency and language reliability risk. Manual thumbnail text is explicitly labeled as user supplied.
-- Module A cannot make a defensible full integrity conclusion without a sufficiently complete transcript and a functioning consented text comparator. Even then, it checks only supplied material.
+- Module A's local term overlap is limited and cannot make a full integrity conclusion or independently verify truth.
 - Module B's stored database currently contains sample fixtures and collected topic observations. Dates are observation dates, not a popularity-growth measure; some source domain assignments require review.
 - Rule suggestions and historical relative views are design hypotheses and descriptive records. The trained outcome models have weak held-out results and are kept research-only. No CTR, view, confidence, or retention forecast is returned.
 - Modules D (hook/retention) and E (private channel-history baselines) have no implemented analysis.

@@ -1,6 +1,5 @@
 """PP1 module failures must not disguise missing evidence or erase Module C values."""
 
-import asyncio
 import io
 
 from fastapi.testclient import TestClient
@@ -122,28 +121,10 @@ def test_other_module_exceptions_leave_c_available(tmp_path, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_c_explanations_are_separate_and_consent_gated(tmp_path, monkeypatch):
-    settings = Settings(_env_file=None, artifacts=tmp_path, writer="gemini", GEMINI_API_KEY="fake-key")
+def test_c_explanations_are_local_and_separate():
+    settings = Settings(_env_file=None, writer="gemini", GEMINI_API_KEY="fake-key")
     report = StubService(settings).analyze(b"image", "Example", "education", "unknown")
-    calls = []
-
-    class FakeWriter:
-        def __init__(self, settings):
-            calls.append("created")
-
-        async def write(self, category, findings, recommendations):
-            calls.append("called")
-            rewrites = [r.model_copy(update={"explanation": "Consider inspecting the preview for useful adjustments."})
-                        for r in recommendations]
-            from app.modules.module_c.schemas import WriterStatus
-            return rewrites, WriterStatus(provider="gemini", status="available")
-
-    monkeypatch.setattr("app.pp1.GeminiWriter", FakeWriter)
-    local = asyncio.run(explain_c(report, settings, False))
+    local = explain_c(report)
     assert local["items"][0]["source"] == "rules"
-    assert calls == []
-    generated = asyncio.run(explain_c(report, settings, True))
-    assert generated["items"][0]["source"] == "gemini"
-    assert calls == ["created", "called"]
     assert report.measurements["brightness"] == 0.345678
     assert report.findings[0].statement == "Measured brightness is 0.345678."

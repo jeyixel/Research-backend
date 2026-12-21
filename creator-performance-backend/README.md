@@ -152,7 +152,7 @@ The following example overrides the default `rules` writer; other settings are i
 MODULE_C_WRITER=gemini
 GEMINI_API_KEY=
 MODULE_C_GEMINI_MODEL=gemini-3.5-flash-lite
-MODULE_C_WRITER_TIMEOUT_SECONDS=8
+MODULE_C_WRITER_TIMEOUT_SECONDS=15
 MODULE_C_GEMINI_REQUESTS_PER_MINUTE=2
 MODULE_C_GEMINI_REQUESTS_PER_DAY=20
 ```
@@ -162,11 +162,12 @@ The official `google-genai` SDK calls the Gemini Developer API. Model IDs are co
 your actual quotas in AI Studio. This application never enables billing or switches models automatically;
 use a project without billing for free-only development. Free quota is not unlimited or guaranteed.
 
-The backend generates findings, actions, evidence, comparisons, and predictions independently. Gemini
-can rewrite only approved explanation text. Its allowlisted payload contains category and non-sensitive
-measurement summaries, plus backend-approved actions/explanations. It excludes uploaded images, raw
-titles, OCR text, identifiers, private CSVs, similarity examples, and full datasets. Google's unpaid-service
-terms permit product-improvement use; keep private material out of these requests.
+The backend generates findings, actions, evidence, comparisons, and predictions independently. In the PP1
+frontend, one consented Gemini request can reword the local summary, approved actions, and Module C explanations;
+Module A transcript comparison stays local. Gemini receives only an allowlisted report payload and never receives
+the uploaded image or raw title, description, or transcript. The standalone Module C wording adapter can rewrite
+approved explanation text. Google's unpaid-service terms permit product-improvement use; keep private material
+out of these requests.
 
 Each result is schema-validated and checked for changed evidence IDs, invented numbers, outcome claims,
 and unsupported subject descriptions. The original actions/test steps always remain unchanged. This
