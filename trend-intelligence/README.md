@@ -12,6 +12,8 @@ streamlit run app.py
 ```
 Live data: `python collect.py` (set `YOUTUBE_API_KEY` for the YouTube reference collector).
 Fallback if the Google feed has no LK data: put topics in `data/manual_topics.csv`.
+To follow a channel, add a row with only `channel_name`, `channel_url` (a `/@handle` or `/channel/UC...` link)
+and optionally `domain`; its latest 10 uploads are saved as reference videos (not used in scoring).
 
 ### API keys
 The project loads settings from a project-root `.env` file. Copy `.env.example` to `.env`

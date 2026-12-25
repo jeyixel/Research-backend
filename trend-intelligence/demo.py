@@ -3,6 +3,8 @@ import sys
 
 import service
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Sinhala titles
+
 idea = sys.argv[1] if len(sys.argv) > 1 else "Minecraft Survival Episode 1"
 domain = sys.argv[2] if len(sys.argv) > 2 else "Gaming"
 r = service.analyse(idea, domain)
@@ -17,6 +19,10 @@ for t in r["trending_now"][:5]:
 print("\nMOST RELEVANT TOPICS FOR YOUR IDEA:")
 for m in r["matches"]:
     print(f"  - {m['topic_text']:<45} score={m['score']:.2f} (sim={m['similarity']:.2f}, fresh={m['freshness']:.2f})")
+if r["reference_videos"]:
+    print("\nREFERENCE VIDEOS (not used in scoring):")
+    for v in r["reference_videos"]:
+        print(f"  - {v['title']}  ({v['channel_title']})\n    {v['source_url']}")
 print("\nCONTENT ANGLES:")
 for i in r["ideas"]:
     print(f"  * {i['angle']}: {i['suggestion']}\n      evidence: {i['why']}")

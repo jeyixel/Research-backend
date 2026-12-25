@@ -5,6 +5,9 @@ NOT used to compute our relevance/freshness scores (YouTube's developer policies
 metrics from API data unless approved). Raw rows are purged after YT_RETENTION_DAYS.
 Quota: videos.list costs 1 unit/call -- cheap. (search.list costs 100 -> avoid.)
 """
+import csv
+import re
+
 import requests
 
 import config
@@ -16,6 +19,9 @@ CATEGORY_API = "https://www.googleapis.com/youtube/v3/videoCategories"
 # YouTube has no 'Cooking' category: take Howto & Style (26) and keep only cooking-looking titles.
 CATEGORIES = {"20": "Gaming", "27": "Education", "26": "Cooking"}
 MAX_RESULTS = 50
+CHANNEL_API = "https://www.googleapis.com/youtube/v3/channels"
+PLAYLIST_API = "https://www.googleapis.com/youtube/v3/playlistItems"
+CHANNEL_UPLOADS = 10
 
 
 def _get_items(url: str, params: dict) -> list:
@@ -26,6 +32,63 @@ def _get_items(url: str, params: dict) -> list:
 
 def _status(error: requests.RequestException):
     return error.response.status_code if error.response is not None else None
+
+
+def _channel_rows() -> list[dict]:
+    if not config.MANUAL_CSV.exists():
+        return []
+    with open(config.MANUAL_CSV, newline="", encoding="utf-8-sig") as f:
+        return [row for row in csv.DictReader(f) if (row.get("channel_url") or "").strip()]
+
+
+def _channel_lookup(url: str):
+    """channels.list filter for a /channel/UC... or /@handle link, else None."""
+    if m := re.search(r"/channel/(UC[\w-]+)", url):
+        return {"id": m.group(1)}
+    if m := re.search(r"@([^/?#\s]+)", url):
+        return {"forHandle": m.group(1)}
+    return None
+
+
+def collect_channels(con) -> int:
+    """Store the latest uploads of channels listed in manual_topics.csv as reference videos."""
+    stored = 0
+    for row in _channel_rows():
+        url = row["channel_url"].strip()
+        name = (row.get("channel_name") or "").strip() or url
+        lookup = _channel_lookup(url)
+        if not lookup:
+            print(f"[youtube] channel '{name}': use a youtube.com/@handle or /channel/UC... link")
+            continue
+        try:
+            found = _get_items(CHANNEL_API, {"part": "contentDetails", "key": config.YOUTUBE_API_KEY, **lookup})
+            if not found:
+                print(f"[youtube] channel '{name}' not found")
+                continue
+            items = _get_items(PLAYLIST_API, {
+                "part": "snippet", "maxResults": CHANNEL_UPLOADS, "key": config.YOUTUBE_API_KEY,
+                "playlistId": found[0]["contentDetails"]["relatedPlaylists"]["uploads"],
+            })
+        except requests.RequestException as e:
+            status = _status(e)
+            print(f"[youtube] channel '{name}' failed: {f'HTTP {status}' if status else type(e).__name__}")
+            continue
+        count = 0
+        for item in items:
+            sn = item.get("snippet", {})
+            video_id = sn.get("resourceId", {}).get("videoId")
+            if not video_id:
+                continue
+            title = sn.get("title", "")
+            domain = (row.get("domain") or "").strip() or classify(title)
+            con.execute(
+                "INSERT OR REPLACE INTO reference_videos VALUES (?,?,?,?,?,?,?,?,?)",
+                (video_id, title, sn.get("channelId"), sn.get("channelTitle"), "channel", domain,
+                 sn.get("publishedAt"), f"https://www.youtube.com/watch?v={video_id}", db.iso(db.now_utc())))
+            count += 1
+        print(f"[youtube] channel '{name}': stored {count} recent videos")
+        stored += count
+    return stored
 
 
 def run(region: str = None, max_results: int = MAX_RESULTS) -> dict:
@@ -125,13 +188,15 @@ def run(region: str = None, max_results: int = MAX_RESULTS) -> dict:
                 status = _status(e)
                 detail = f"HTTP {status}" if status is not None else type(e).__name__
                 print(f"[youtube] overall popular chart failed: {detail}")
+        channel_stored = collect_channels(con)
         purged = db.purge_old_reference_videos(con)
     print(f"[youtube] region={region}: fetched={fetched}, accepted={accepted}, filtered_out={filtered}, "
           f"stored={stored} (new={inserted}, refreshed={refreshed}), "
           f"duplicate fallback rows skipped={skipped_duplicates}, purged={purged} old rows")
     return {"source": "youtube", "fetched": fetched, "stored": stored,
             "accepted": accepted, "filtered_out": filtered, "inserted": inserted,
-            "refreshed": refreshed, "skipped_duplicates": skipped_duplicates}
+            "refreshed": refreshed, "skipped_duplicates": skipped_duplicates,
+            "channel_videos": channel_stored}
 
 
 if __name__ == "__main__":

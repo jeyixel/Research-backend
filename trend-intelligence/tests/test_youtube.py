@@ -57,6 +57,8 @@ class YouTubeCollectorTests(unittest.TestCase):
         self.db_path = Path(self.temp_dir.name) / "trends.db"
         self.key_patch = patch.object(config, "YOUTUBE_API_KEY", "test-key")
         self.path_patch = patch.object(config, "DB_PATH", self.db_path)
+        self.csv_patch = patch.object(config, "MANUAL_CSV", Path(self.temp_dir.name) / "manual.csv")
+        self.csv_patch.start()
         self.key_patch.start()
         self.path_patch.start()
 
@@ -64,6 +66,7 @@ class YouTubeCollectorTests(unittest.TestCase):
         """Restore patched settings and remove the test's temporary database."""
         self.path_patch.stop()
         self.key_patch.stop()
+        self.csv_patch.stop()
         self.temp_dir.cleanup()
 
     def categories(self):

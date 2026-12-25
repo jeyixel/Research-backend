@@ -31,7 +31,7 @@ def analyse(idea: str, domain: str, description: str = "", use_llm: bool = False
         # Step 1: Load active trends, sample videos, and overall topic stats from SQLite
         with db.connect() as con:
             topics = db.load_topics(con, domain)
-            videos = db.load_reference_videos(con, domain, limit=5)
+            videos = db.load_reference_videos(con, domain, limit=5, query=idea)
             all_topics = db.load_topics(con, None)
         if config.TREND_ANALYSIS_LOGS:
             LOGGER.info("analysis.data_loaded domain=%r topics=%d reference_videos=%d all_topics=%d",

@@ -114,10 +114,19 @@ def load_topics(con, domain=None):
     return [dict(r) for r in con.execute(q, args).fetchall()]
 
 
-def load_reference_videos(con, domain=None, limit=5):
+def _title_words(text: str) -> set[str]:
+    words = set(re.findall(r"[a-z0-9]+", text.lower()))
+    return {"6" if w == "vi" else "5" if w == "v" else w for w in words}
+
+
+def load_reference_videos(con, domain=None, limit=5, query=""):
+    """Newest reference videos, with titles sharing words with `query` listed first (display order only)."""
     q, args = "SELECT * FROM reference_videos", ()
     if domain and domain != "Any":
         q += " WHERE domain=?"
         args = (domain,)
-    q += " ORDER BY published_at DESC LIMIT ?"
-    return [dict(r) for r in con.execute(q, args + (limit,)).fetchall()]
+    q += " ORDER BY published_at DESC"
+    rows = [dict(r) for r in con.execute(q, args).fetchall()]
+    wanted = _title_words(query)
+    rows.sort(key=lambda r: len(wanted & _title_words(r["title"] or "")), reverse=True)
+    return rows[:limit]
