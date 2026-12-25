@@ -64,7 +64,8 @@ def analyze_b(title: str, category: str) -> dict:
     if any(t["source"] == "sample_seed" for t in topics):
         limits.append("Sample seed topics are illustrative fixtures, not real observations.")
     if not evidence:
-        limits.append("No topic matched the title; this is not evidence that the idea is unpopular.")
+        limits.append("Insufficient recent evidence: no recent stored topic matched the title. "
+                      "This is not evidence that the idea is unpopular.")
     return {"status": "completed" if evidence else "limited", "maturity": "experimental",
             "source_data": "stored topics", "matches": evidence, "suggestions": suggestions,
             "topics_in_category": len(topics), "limitations": limits}

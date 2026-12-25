@@ -33,20 +33,21 @@ def analyse(idea: str, domain: str, description: str = "", use_llm: bool = False
             topics = db.load_topics(con, domain)
             videos = db.load_reference_videos(con, domain, limit=5, query=idea)
             all_topics = db.load_topics(con, None)
+            video_topics = db.load_video_topics(con, domain) if config.SCORE_YOUTUBE else []
         if config.TREND_ANALYSIS_LOGS:
-            LOGGER.info("analysis.data_loaded domain=%r topics=%d reference_videos=%d all_topics=%d",
-                        domain, len(topics), len(videos), len(all_topics))
+            LOGGER.info("analysis.data_loaded domain=%r topics=%d scored_videos=%d reference_videos=%d all_topics=%d",
+                        domain, len(topics), len(video_topics), len(videos), len(all_topics))
 
         # Step 2: Retrieve and rank candidate topics using time-aware semantic matching
         stage = "retrieve_and_rank"
         matches = rank.rank_topics(
-            query, topics, "semantic_fresh", k=config.TOP_K,
+            query, topics + video_topics, "semantic_fresh", k=config.TOP_K,
             log_candidates=config.TREND_ANALYSIS_LOGS,
         )
         backend = embedder.backend_name()
         if config.TREND_ANALYSIS_LOGS:
             LOGGER.info("analysis.retrieval_complete backend=%s candidates=%d returned_matches=%d",
-                        backend, len(topics), len(matches))
+                        backend, len(topics) + len(video_topics), len(matches))
 
         # Step 3: Assemble composite analytics report
         stage = "build_report"
@@ -55,6 +56,9 @@ def analyse(idea: str, domain: str, description: str = "", use_llm: bool = False
             "backend": backend,
             "sample_data": any(t["source"] == "sample_seed" for t in topics),
             "n_topics_in_domain": len(topics),
+            "n_videos_scored": len(video_topics),
+            "score_note": ("The alignment score is our own estimate. It is not from YouTube."
+                           if any(m["source"] == "youtube" for m in matches) else ""),
             "trending_now": rank.trending_now(topics, k=8),
             "matches": matches,
             **rank.alignment(matches),
@@ -75,7 +79,7 @@ def analyse(idea: str, domain: str, description: str = "", use_llm: bool = False
 
         if config.TREND_ANALYSIS_LOGS:
             LOGGER.info(
-                "analysis.complete alignment=%.3f label=%r matches=%d ideas=%d "
+                "analysis.complete alignment=%s label=%r matches=%d ideas=%d "
                 "reference_videos=%d elapsed_ms=%.1f",
                 report["trend_alignment"], report["label"], len(matches), len(report["ideas"]),
                 len(videos), (time.perf_counter() - started) * 1000,

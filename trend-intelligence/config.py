@@ -25,8 +25,24 @@ DOMAINS = ["Gaming", "Education", "Cooking"]
 # Retrieval score: S = W_SIM * similarity + W_FRESH * freshness  (heuristic, NOT trained)
 W_SIM, W_FRESH = 0.7, 0.3
 FRESHNESS_HALF_LIFE_DAYS = 7.0       # freshness halves every 7 days since last_seen_at
-MIN_SIMILARITY = 0.10                # ignore topics less similar than this
+# Ignore topics less similar than this. The two backends are on different scales. Without a cut-off,
+# freshness alone lets unrelated ideas look "partially aligned". Picked from a small probe, not calibrated.
+MIN_SIMILARITY = 0.10                # TF-IDF fallback
+MIN_SIMILARITY_EMBEDDING = 0.40      # sentence-transformers (tried with the default MiniLM model only)
 TOP_K = 5
+
+
+def _flag(name: str, default: str) -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Evidence older than this is kept in the database but not used.
+TOPIC_MAX_AGE_DAYS = 30
+# SAMPLE seed topics are only for demos.
+INCLUDE_SAMPLE_DATA = _flag("TREND_INCLUDE_SAMPLES", "false")
+# Count YouTube popular-chart videos in the alignment score. YouTube's Developer Policies (III.E.4.h)
+# require accepted derived-metrics approval for this; set SCORE_YOUTUBE=false to switch it off.
+SCORE_YOUTUBE = _flag("SCORE_YOUTUBE", "true")
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
 # For Sinhala tests also try: "sentence-transformers/LaBSE", "intfloat/multilingual-e5-base"

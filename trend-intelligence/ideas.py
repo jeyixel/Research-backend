@@ -36,10 +36,11 @@ def template_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3)
     out = []
     for i, m in enumerate(matches[:n]):
         name, tpl = templates[i % len(templates)]
+        seen = "published" if m["source"] == "youtube" else "last seen"
         out.append({
             "angle": name,
             "suggestion": tpl.format(base=base_idea, topic=m["topic_text"]),
-            "why": (f"“{m['topic_text']}” was last seen {m['age_days']:.0f} day(s) ago via {m['source']} "
+            "why": (f"“{m['topic_text']}” was {seen} {m['age_days']:.0f} day(s) ago via {m['source']} "
                     f"(status: {m['lifecycle']}; match score {m['score']:.2f})."),
             "evidence": _evidence(m),
         })
@@ -48,7 +49,7 @@ def template_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3)
 
 def llm_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3):
     """Optional: let an LLM phrase the ideas, but ONLY from the evidence we retrieved."""
-    if not config.ANTHROPIC_API_KEY:
+    if not config.ANTHROPIC_API_KEY or not matches:
         return None
     try:
         import anthropic

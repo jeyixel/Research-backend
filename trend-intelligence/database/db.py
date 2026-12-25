@@ -99,19 +99,64 @@ def purge_old_reference_videos(con, days=None):
     return con.execute("DELETE FROM reference_videos WHERE collected_at < ?", (cutoff,)).rowcount
 
 
-def load_topics(con, domain=None):
-    """Topics + observation stats needed for ranking."""
+def load_topics(con, domain=None, include_samples=None, max_age_days=config.TOPIC_MAX_AGE_DAYS):
+    """Topics + observation stats needed for ranking.
+
+    Only topics seen within `max_age_days` are returned (None = no limit). SAMPLE seed topics are left out
+    unless `include_samples` (default: config.INCLUDE_SAMPLE_DATA). Nothing is deleted.
+    """
+    if include_samples is None:
+        include_samples = config.INCLUDE_SAMPLE_DATA
     q = """SELECT t.*, COUNT(o.observation_id) AS n_obs,
                   COUNT(DISTINCT substr(o.collected_at,1,10)) AS n_days,
                   (SELECT source_reported_volume FROM topic_observations o2
                    WHERE o2.topic_id=t.topic_id ORDER BY collected_at DESC LIMIT 1) AS last_volume
            FROM topics t LEFT JOIN topic_observations o ON o.topic_id=t.topic_id"""
-    args = ()
+    where, args = [], []
     if domain and domain != "Any":
-        q += " WHERE t.domain=?"
-        args = (domain,)
+        where.append("t.domain=?")
+        args.append(domain)
+    if not include_samples:
+        where.append("t.source != 'sample_seed'")
+    if max_age_days is not None:
+        where.append("t.last_seen_at >= ?")
+        args.append(iso(now_utc() - timedelta(days=max_age_days)))
+    if where:
+        q += " WHERE " + " AND ".join(where)
     q += " GROUP BY t.topic_id"
     return [dict(r) for r in con.execute(q, args).fetchall()]
+
+
+def _current_videos(con, domain=None):
+    """Reference videos still inside YouTube's retention window, newest first."""
+    q = "SELECT * FROM reference_videos WHERE collected_at >= ?"
+    args = [iso(now_utc() - timedelta(days=config.YT_RETENTION_DAYS))]
+    if domain and domain != "Any":
+        q += " AND domain=?"
+        args.append(domain)
+    q += " ORDER BY published_at DESC"
+    return [dict(r) for r in con.execute(q, args).fetchall()]
+
+
+def load_video_topics(con, domain=None, max_age_days=config.TOPIC_MAX_AGE_DAYS):
+    """Popular-chart videos shaped like topics so they can be scored; age is counted from publish date.
+
+    Uploads of followed channels (category 'channel') are left out: an upload alone is not a trend.
+    """
+    cutoff = None if max_age_days is None else now_utc() - timedelta(days=max_age_days)
+    out = []
+    for v in _current_videos(con, domain):
+        if v["category_id"] == "channel" or not v["title"] or not v["published_at"]:
+            continue
+        published = parse_iso(v["published_at"].replace("Z", "+00:00"))
+        if cutoff and published < cutoff:
+            continue
+        out.append({
+            "topic_text": v["title"], "domain": v["domain"], "source": "youtube",
+            "source_url": v["source_url"], "channel_id": v["channel_id"],
+            "first_seen_at": iso(published), "last_seen_at": iso(published),
+        })
+    return out
 
 
 def _title_words(text: str) -> set[str]:
@@ -121,12 +166,7 @@ def _title_words(text: str) -> set[str]:
 
 def load_reference_videos(con, domain=None, limit=5, query=""):
     """Newest reference videos, with titles sharing words with `query` listed first (display order only)."""
-    q, args = "SELECT * FROM reference_videos", ()
-    if domain and domain != "Any":
-        q += " WHERE domain=?"
-        args = (domain,)
-    q += " ORDER BY published_at DESC"
-    rows = [dict(r) for r in con.execute(q, args).fetchall()]
+    rows = _current_videos(con, domain)
     wanted = _title_words(query)
     rows.sort(key=lambda r: len(wanted & _title_words(r["title"] or "")), reverse=True)
     return rows[:limit]

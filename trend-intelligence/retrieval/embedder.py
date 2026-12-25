@@ -33,6 +33,11 @@ def backend_name() -> str:
     return f"sentence-transformers:{config.EMBEDDING_MODEL}" if _load_st() else "tfidf-char-ngrams (fallback)"
 
 
+def min_similarity() -> float:
+    """Relevance cut-off for the backend that produced the last similarities."""
+    return config.MIN_SIMILARITY_EMBEDDING if _st_model is not None else config.MIN_SIMILARITY
+
+
 # Cache for pre-computed document embeddings to avoid re-encoding invariant topic lists
 _doc_cache: dict = {}
 

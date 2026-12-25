@@ -35,7 +35,10 @@ def lifecycle(t: dict, now: datetime) -> str:
     - 'sustained': Seen across 3 or more distinct days.
     - 'new': First seen within the past 2 days.
     - 'recent': Default category for active short-term topics.
+    - 'popular chart': a YouTube chart video (we have no observation history for it).
     """
+    if t.get("source") == "youtube":
+        return "popular chart"
     age = (now - db.parse_iso(t["last_seen_at"])).total_seconds() / 86400
     first_age = (now - db.parse_iso(t["first_seen_at"])).total_seconds() / 86400
     if age > 5:
@@ -78,7 +81,7 @@ def rank_topics(query: str, topics: list[dict], mode: str = "semantic_fresh",
                      "age_days": age_days, "lifecycle": lifecycle(t, now)})
                      
     # Filter out topics below the minimum similarity threshold
-    threshold = config.MIN_SIMILARITY if mode != "keyword" else 1e-9
+    threshold = embedder.min_similarity() if mode != "keyword" else 1e-9
     if log_candidates:
         for row in rows:
             passed = row["similarity"] >= threshold
@@ -91,7 +94,15 @@ def rank_topics(query: str, topics: list[dict], mode: str = "semantic_fresh",
     rows = [r for r in rows if r["similarity"] >= threshold]
     # Sort descending by composite ranking score and return top-k matches
     rows.sort(key=lambda r: r["score"], reverse=True)
-    return rows[:k]
+    # At most one video per channel, so a single creator can't fill the top matches.
+    seen_channels, unique = set(), []
+    for r in rows:
+        channel = r.get("channel_id")
+        if channel and channel in seen_channels:
+            continue
+        seen_channels.add(channel)
+        unique.append(r)
+    return unique[:k]
 
 
 def trending_now(topics: list[dict], k: int = 8, now: datetime | None = None) -> list[dict]:
@@ -116,10 +127,11 @@ def alignment(matches: list[dict]) -> dict:
     - >= 0.5: Aligned with current trends
     - >= 0.3: Partially aligned
     - < 0.3:  Off-trend
+    With no matching recent evidence there is no score (None), which is different from a low one.
     """
     top = [m["score"] for m in matches[:3]]
     if not top:
-        return {"trend_alignment": 0.0, "label": "No matching trends found"}
+        return {"trend_alignment": None, "label": "Insufficient recent evidence"}
     a = sum(top) / len(top)
     label = "Aligned with current trends" if a >= 0.5 else "Partially aligned" if a >= 0.3 else "Off-trend"
     return {"trend_alignment": round(a, 3), "label": label}

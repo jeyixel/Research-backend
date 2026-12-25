@@ -20,7 +20,8 @@ def precision_at_k(ranked, relevant, k=K):
 def main(path):
     rows = list(csv.DictReader(open(path, encoding="utf-8")))
     with db.connect() as con:
-        topics = {d: db.load_topics(con, d) for d in {r["domain"] for r in rows}}
+        topics = {d: db.load_topics(con, d, include_samples=True, max_age_days=None)
+                  for d in {r["domain"] for r in rows}}
     modes = ["keyword", "semantic", "semantic_fresh"]
     totals = {m: 0.0 for m in modes}
     print(f"backend: {embedder.backend_name()}   queries: {len(rows)}   K={K}\n")

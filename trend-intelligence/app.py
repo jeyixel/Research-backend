@@ -13,6 +13,7 @@ st.caption("What's trending for Sri Lankan creators, is my idea relevant, and ho
 # Read a quick summary from the database for the sidebar.
 with db.connect() as con:
     n_topics = con.execute("SELECT COUNT(*) FROM topics").fetchone()[0]
+    n_videos = con.execute("SELECT COUNT(*) FROM reference_videos").fetchone()[0]
     last_run = con.execute("SELECT MAX(collected_at) FROM topic_observations").fetchone()[0]
 
 # Show the current data status and the optional AI-writing switch.
@@ -20,12 +21,12 @@ with st.sidebar:
     st.header("Data status")
     st.write(f"Topics stored: **{n_topics}**")
     st.write(f"Last collection: **{last_run or 'never'}**")
-    st.caption("Run `python collect.py` (live) or `python collect.py --seed` (sample demo data).")
+    st.caption(f"Run `python collect.py` to collect. Only the last {config.TOPIC_MAX_AGE_DAYS} days are used.")
     use_llm = st.checkbox("LLM-written angles (needs ANTHROPIC_API_KEY)", value=False)
 
-if n_topics == 0:
+if n_topics == 0 and n_videos == 0:
     # The analysis needs topics to compare with the user's idea.
-    st.warning("Database is empty. Run `python collect.py --seed` for demo data, or `python collect.py` for live data.")
+    st.warning("Database is empty. Run `python collect.py` for live data.")
     st.stop()
 
 # Collect the idea and its domain from the form controls.
@@ -44,14 +45,17 @@ if st.button("Analyse trends", type="primary") and idea.strip():
 
     # Summarize the score, verdict, and available topic count.
     m1, m2, m3 = st.columns(3)
-    m1.metric("Trend alignment (0–1)", r["trend_alignment"], help="Heuristic: mean score of top-3 matches. Uncalibrated.")
+    m1.metric("Trend alignment (0–1)", "—" if r["trend_alignment"] is None else r["trend_alignment"],
+              help="Heuristic: mean score of top-3 matches. Uncalibrated.")
     m2.metric("Verdict", r["label"])
-    m3.metric("Topics in this domain", r["n_topics_in_domain"])
+    m3.metric("Recent topics + chart videos", r["n_topics_in_domain"] + r["n_videos_scored"])
+    if r["score_note"]:
+        st.info(r["score_note"])
 
     st.subheader("💡 Suggested content angles")
     # List content suggestions produced from the matching trend evidence.
     if not r["ideas"]:
-        st.info("No sufficiently related topics found — try a more descriptive idea or add topics via CSV.")
+        st.info("Insufficient recent evidence for this idea. This does not mean the idea is unpopular.")
     for i in r["ideas"]:
         with st.container(border=True):
             st.markdown(f"**{i['angle']}** — {i['suggestion']}")
@@ -77,8 +81,8 @@ if st.button("Analyse trends", type="primary") and idea.strip():
         "days observed": t["n_days"], "last seen (days ago)": round(t["age_days"], 1), "source": t["source"]}
         for t in r["trending_now"]]), width='stretch', hide_index=True)
 
-    # These YouTube links are examples only; they do not affect analysis scores.
+    # YouTube links with their original metadata.
     if r["reference_videos"]:
-        st.subheader("🎬 Reference videos (YouTube, original metadata — not used in scoring)")
+        st.subheader("🎬 Reference videos (YouTube, original metadata)")
         for v in r["reference_videos"]:
             st.markdown(f"- [{v['title']}]({v['source_url']}) — {v['channel_title']} · {v['published_at'][:10]}")

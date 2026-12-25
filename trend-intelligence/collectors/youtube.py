@@ -1,8 +1,9 @@
 """YouTube Data API v3 reference-video collector (videos.list, chart=mostPopular).
 
-POLICY NOTE: these videos are stored as *reference links with their original metadata* and are
-NOT used to compute our relevance/freshness scores (YouTube's developer policies restrict derived
-metrics from API data unless approved). Raw rows are purged after YT_RETENTION_DAYS.
+POLICY NOTE: popular-chart videos also count towards our trend-alignment score (config.SCORE_YOUTUBE).
+YouTube's Developer Policies (III.E.4.h) restrict derived metrics from API data unless the use case has
+been accepted for derived metrics; apply for that, or set SCORE_YOUTUBE=false. Uploads of followed
+channels are reference links only. Raw rows are purged after YT_RETENTION_DAYS.
 Quota: videos.list costs 1 unit/call -- cheap. (search.list costs 100 -> avoid.)
 """
 import csv
@@ -94,8 +95,11 @@ def collect_channels(con) -> int:
 def run(region: str = None, max_results: int = MAX_RESULTS) -> dict:
     region = region or config.GEO
     max_results = max(1, min(int(max_results), MAX_RESULTS))
+    # Retention applies whether or not we can collect this time.
+    with db.connect() as con:
+        purged = db.purge_old_reference_videos(con)
     if not config.YOUTUBE_API_KEY:
-        print("[youtube] YOUTUBE_API_KEY not set -> skipping")
+        print(f"[youtube] YOUTUBE_API_KEY not set -> skipping (purged {purged} old rows)")
         return {"source": "youtube", "fetched": 0, "stored": 0, "error": "no api key"}
 
     fetched = accepted = filtered = stored = inserted = refreshed = skipped_duplicates = 0
@@ -189,7 +193,6 @@ def run(region: str = None, max_results: int = MAX_RESULTS) -> dict:
                 detail = f"HTTP {status}" if status is not None else type(e).__name__
                 print(f"[youtube] overall popular chart failed: {detail}")
         channel_stored = collect_channels(con)
-        purged = db.purge_old_reference_videos(con)
     print(f"[youtube] region={region}: fetched={fetched}, accepted={accepted}, filtered_out={filtered}, "
           f"stored={stored} (new={inserted}, refreshed={refreshed}), "
           f"duplicate fallback rows skipped={skipped_duplicates}, purged={purged} old rows")
