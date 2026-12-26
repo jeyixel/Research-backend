@@ -4,6 +4,7 @@ Optional: LLM rewrite restricted to the same evidence (needs ANTHROPIC_API_KEY).
 import json
 
 import config
+from processing.topics import describe_channels
 
 TEMPLATES = {
     "Gaming": [
@@ -28,7 +29,19 @@ GENERIC = [("Trend tie-in", "Connect “{base}” to the current interest in “
 def _evidence(m: dict) -> dict:
     return {"topic": m["topic_text"], "source": m["source"], "source_url": m.get("source_url"),
             "last_seen_at": m["last_seen_at"], "first_seen_at": m["first_seen_at"],
-            "lifecycle": m["lifecycle"], "days_ago": round(m["age_days"], 1)}
+            "lifecycle": m["lifecycle"], "days_ago": round(m["age_days"], 1),
+            **({"channels_this_week": m["n_channels"], "channels_without_chart_this_week": m["n_uploads"],
+                "channels_in_earlier_weeks": m["earlier"], "views": m["views"]}
+               if m["source"] == "youtube_topic" else {})}
+
+
+def _why(m: dict) -> str:
+    if m["source"] == "youtube_topic":
+        return (f"“{m['topic_text']}”: {describe_channels(m)} "
+                f"(status: {m['lifecycle']}; match score {m['score']:.2f}).")
+    seen = "published" if m["source"] == "youtube" else "last seen"
+    return (f"“{m['topic_text']}” was {seen} {m['age_days']:.0f} day(s) ago via {m['source']} "
+            f"(status: {m['lifecycle']}; match score {m['score']:.2f}).")
 
 
 def template_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3) -> list[dict]:
@@ -36,12 +49,10 @@ def template_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3)
     out = []
     for i, m in enumerate(matches[:n]):
         name, tpl = templates[i % len(templates)]
-        seen = "published" if m["source"] == "youtube" else "last seen"
         out.append({
             "angle": name,
             "suggestion": tpl.format(base=base_idea, topic=m["topic_text"]),
-            "why": (f"“{m['topic_text']}” was {seen} {m['age_days']:.0f} day(s) ago via {m['source']} "
-                    f"(status: {m['lifecycle']}; match score {m['score']:.2f})."),
+            "why": _why(m),
             "evidence": _evidence(m),
         })
     return out
@@ -60,14 +71,15 @@ def llm_ideas(base_idea: str, domain: str, matches: list[dict], n: int = 3):
         f"A Sri Lankan YouTube creator plans a {domain} video: \"{base_idea}\".\n"
         f"Retrieved, dated trend evidence (JSON):\n{json.dumps(evidence, ensure_ascii=False)}\n\n"
         f"Write {n} specific video angles. Rules: use ONLY the evidence above; never claim a topic is "
-        "'rising' or 'viral' unless its lifecycle is 'new' or 'sustained'; cite the topic text each angle "
+        "'rising' or 'viral' unless its lifecycle is exactly 'rising' or 'going viral'; cite the topic text each angle "
         "relies on; if evidence is weak, say so. Return JSON list of {angle, suggestion, based_on_topic}."
     )
-    client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    msg = client.messages.create(model=config.LLM_MODEL, max_tokens=800,
-                                 messages=[{"role": "user", "content": prompt}])
-    try:
+    try:                                   # any failure falls back to the template ideas
+        client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+        msg = client.messages.create(model=config.LLM_MODEL, max_tokens=800,
+                                     messages=[{"role": "user", "content": prompt}])
         text = msg.content[0].text.strip().removeprefix("```json").removesuffix("```").strip()
         return json.loads(text)
-    except Exception:
+    except Exception as e:
+        print(f"[ideas] LLM ideas unavailable ({type(e).__name__})")
         return None
