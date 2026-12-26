@@ -46,9 +46,11 @@ if st.button("Analyse trends", type="primary") and idea.strip():
     # Summarize the score, verdict, and available topic count.
     m1, m2, m3 = st.columns(3)
     m1.metric("Trend alignment (0–1)", "—" if r["trend_alignment"] is None else r["trend_alignment"],
-              help="Heuristic: mean score of top-3 matches. Uncalibrated.")
+              help="Our own estimate from relevance, freshness and trend strength. Uncalibrated.")
     m2.metric("Verdict", r["label"])
-    m3.metric("Recent topics + chart videos", r["n_topics_in_domain"] + r["n_videos_scored"])
+    m3.metric("Trending topics found", len(r["trending_topics"]))
+    if r["trend_reason"]:
+        st.write(r["trend_reason"])
     if r["score_note"]:
         st.info(r["score_note"])
 
@@ -66,20 +68,44 @@ if st.button("Analyse trends", type="primary") and idea.strip():
         st.subheader("🤖 LLM-written angles (grounded in the evidence above)")
         st.json(r["llm_ideas"])
 
-    st.subheader("🔎 Most relevant topics")
+    if r["topic_matches"]:
+        st.subheader("🎯 Trending topics your idea matches")
+        st.dataframe(pd.DataFrame([{
+            "topic": t["topic_text"], "status": t["status"], "relevance": round(t["relevance"], 2),
+            "freshness": round(t["freshness"], 2), "trend strength": round(t["trend_strength"], 2)}
+            for t in r["topic_matches"]]), width='stretch', hide_index=True)
+
+    st.subheader("🔎 Most relevant single videos and searches")
     # Show the closest matching topics and the factors behind their scores.
-    st.dataframe(pd.DataFrame([{
-        "topic": m["topic_text"], "score": round(m["score"], 3), "similarity": round(m["similarity"], 3),
-        "freshness": round(m["freshness"], 3), "status": m["lifecycle"],
-        "last seen (days ago)": round(m["age_days"], 1), "source": m["source"]} for m in r["matches"]]),
-        width='stretch', hide_index=True)
+    if not r["matches"]:
+        st.caption("None close enough to your idea.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "topic": m["topic_text"], "score": round(m["score"], 3), "similarity": round(m["similarity"], 3),
+            "freshness": round(m["freshness"], 3), "status": m["lifecycle"],
+            "last seen (days ago)": round(m["age_days"], 1), "source": m["source"]} for m in r["matches"]]),
+            width='stretch', hide_index=True)
 
     st.subheader(f"🔥 Trending now in {domain}")
-    # List active topics for the selected domain.
-    st.dataframe(pd.DataFrame([{
-        "topic": t["topic_text"], "trend score": round(t["trend_score"], 3), "status": t["lifecycle"],
-        "days observed": t["n_days"], "last seen (days ago)": round(t["age_days"], 1), "source": t["source"]}
-        for t in r["trending_now"]]), width='stretch', hide_index=True)
+    # Topics found by counting how many different channels post about them.
+    if not r["trending_topics"]:
+        st.info("No topic is shared by enough channels yet. Run `python collect.py` daily.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "topic": t["topic_text"], "status": t["status"], "channels this week": t["n_channels"],
+            "without chart: now, last week, before": ", ".join(map(str, [t["n_uploads"], *t["earlier"]])), "views": t["views"],
+            "views vs usual": None if t["performance"] is None else round(t["performance"], 1),
+            "example": t["source_url"]} for t in r["trending_topics"]]), width='stretch', hide_index=True,
+            column_config={"example": st.column_config.LinkColumn(display_text="watch")})
+        st.caption("“Views vs usual”: 2 means twice the usual views for the channel, or for popular videos from "
+                   "similar-sized channels. The popular chart has no earlier weeks yet, so weeks are compared without it.")
+
+    if r["trending_now"]:
+        st.subheader("🔍 Also in Google searches")
+        st.dataframe(pd.DataFrame([{
+            "topic": t["topic_text"], "trend score": round(t["trend_score"], 3), "status": t["lifecycle"],
+            "days observed": t["n_days"], "last seen (days ago)": round(t["age_days"], 1), "source": t["source"]}
+            for t in r["trending_now"]]), width='stretch', hide_index=True)
 
     # YouTube links with their original metadata.
     if r["reference_videos"]:

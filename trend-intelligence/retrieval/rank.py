@@ -2,12 +2,12 @@
 
 S = W_SIM * similarity + W_FRESH * freshness      (heuristic weights, not trained/calibrated)
 """
-import re
 from datetime import datetime
 
 import config
 from analysis_logging import LOGGER
 from database import db
+from processing.text import words
 from retrieval import embedder
 
 _STOP = {"the", "a", "an", "of", "for", "to", "in", "on", "and", "with", "how", "is", "my", "episode", "part", "i"}
@@ -15,7 +15,7 @@ _STOP = {"the", "a", "an", "of", "for", "to", "in", "on", "and", "with", "how", 
 
 def tokens(text: str) -> set[str]:
     """Extract lowercased word tokens from text, filtering out stop words and single characters."""
-    return {t for t in re.findall(r"\w+", text.lower()) if t not in _STOP and len(t) > 1}
+    return {t for t in words(text) if t not in _STOP and len(t) > 1}
 
 
 def freshness(last_seen_iso: str, now: datetime, half_life: float = config.FRESHNESS_HALF_LIFE_DAYS) -> float:

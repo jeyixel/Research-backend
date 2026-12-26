@@ -1,27 +1,23 @@
 # Trend Intelligence (Module B) — Open Issues & Comprehensive Improvement Plan
 
-*Updated: 2026-12-25 (consolidated from handoff notes, `trends.db` audit, code review, `docs/trend intellgence future improvement plan.md`, `docs/GPT Astra's opinions.md`, `docs/PP1_DEMO.md`, and `docs/PROJECT_CONTEXT.md`).*
+*Updated: 2026-12-26. What was done and when is in [diary.md](diary.md); this file lists what is open.*
 
 ---
 
-## Current Handoff Status (2026-12-25)
+## Current status (2026-12-26)
 
-### Already implemented (uncommitted in `trend-intelligence/`)
-- Whole-word matching for short English keywords (`len < 6`) and starter Sinhala / Romanised Sinhala keywords (`LOCAL_KEYWORDS`) in `processing/classify.py`, plus `tests/test_classify.py`.
-- Reference videos ordered by relevance to the user's idea (`db.load_reference_videos(..., query=idea)` in `database/db.py` and `service.py`) and printed in `demo.py` (with UTF-8 stdout reconfiguration for Sinhala).
-- Channel-following rows in `data/manual_topics.csv` (`channel_name`, `channel_url`, optional `domain`) handled by `collect_channels()` in `collectors/youtube.py` (fetches latest 10 uploads as reference videos; see `docs/manual_topics_enhancement.md`).
-- Existing unit tests pass (`tests/test_youtube.py`, `tests/test_classify.py`).
-- **Pending run:** Full `collect.py` has **not** been run since these changes, and these changes are not yet committed.
+- [x] Views, subscriber counts and performance for channel size (item 28).
+- [x] Every chart page, Sinhala searches, 30 followed channels, and a list of what was filtered out.
+- [x] Topics found by counting channels, checked by Janith, shown in the report and matched with the idea.
 
-### Baseline snapshot of `data/trends.db` (last collected 2026-10-19)
-- **55 topics** (590 observations): **30** are `sample_seed` fixtures and **25** are `google_trends` rows.
-- **0 genuinely valid live topics** in the three target categories:
-  - **Education (5):** `real madrid`, `real madrid vs sevilla`, `real madrid vs sevilla fc standings`, `toyota`, `barbara palvin` — all 5 were false positives from earlier substring matching.
-  - **Gaming (1):** `live score` — sports false positive.
-  - **Cooking (0):** zero real topics (all 9 Cooking topics in the DB are `sample_seed`).
-  - **Other (19):** mostly Sri Lankan news/cricket/Sinhala/Tamil terms, plus `claude ai` (missed by Education/Tech keywords).
-- **`data/manual_topics.csv`:** empty (header only; 0 manual topics and 0 channels added yet).
-- **`reference_videos` (54 total):** 51 Gaming, 2 Cooking, 1 Education (heavily skewed by `mostPopular`).
+### Next up
+- [ ] **YouTube derived-metrics approval (owner: Janith, not started):** apply through YouTube's [API form](https://support.google.com/youtube/contact/yt_api_form), choosing "Analytics & Reporting" under "Use Cases, API Integration, and Feature Implementation". [Policy](https://developers.google.com/youtube/terms/derived-metrics-policy). The score, topic counts and performance ratios all come from YouTube data, which may breach Developer Policies III.E.4.h until accepted. YouTube may refuse; `SCORE_YOUTUBE=false` switches all of it off.
+- [ ] **Run `collect.py` daily.** Growth of chart topics is unknown until about 2 weeks are stored.
+- [ ] **Web app Module B still uses the old data:** `analyze_b` in `creator-performance-backend/app/pp1.py` reads only Google and manual topics, so it disagrees with the report here.
+- [ ] **Sinhala meaning:** the model was not trained on Sinhala, so matching relies on shared words and the spelling list in `processing/topics.py` (`ALIASES`). Try LaBSE (item 17).
+- [ ] **Limits are guesses:** 4 channels, 1.5× growth, 1.5× views and 0.55 similarity were picked by looking at one day of data. Check them against more reviewed days.
+- [ ] Some topic names are still vague ("gift", "multiplayer"), and different spellings of a word not on the list split its count.
+- [ ] News and exam-site feeds (section 1, item 2).
 
 ---
 
@@ -46,13 +42,13 @@
    - **Seasonal context:** Add official Sri Lankan examination calendars (O/L, A/L, Grade 5 Scholarship, university/Z-score releases) and verified local cultural/food events (Avurudu, Vesak, Ramazan, Christmas, etc.) as **seasonal context** for content suggestions. Calendar proximity alone must **not** inflate the numerical freshness score.
 
 4. **YouTube Reference Videos — Coverage Gaps & Policy Boundaries (`collectors/youtube.py`)**
-   - **Decision changed 2026-12-25 (replaces the next point for popular-chart videos):** they now count towards the score (`SCORE_YOUTUBE`, on by default). Derived-metrics approval has not been applied for yet; see `stale_data_plan.md`.
+   - **Decision changed 2026-12-25 (replaces the next point for popular-chart videos):** they now count towards the score (`SCORE_YOUTUBE`, on by default). Derived-metrics approval has not been applied for yet; see "Next up" above.
    - **Excluded from scoring (deliberate policy boundary):** YouTube API metadata is shown only as attributed reference links and does **not** affect trend/freshness scores (so trending GTA 6 videos, for instance, do not raise the score). Keep YouTube out of freshness calculations and derived topic classification until YouTube's Developer Policy / derived-metrics amendment approval is explicitly confirmed for this use case. Preserve original API categories and document any future scoring integration as contingent on official approval.
    - **Education chart HTTP 404 in LK:** `videoCategoryId=27` fails with HTTP 404 for `regionCode=LK`, forcing the overall-chart fallback.
    - **`mostPopular` scope shift:** Since July 2025, YouTube narrowed `mostPopular` charts mostly to Music, Movies, and Gaming, explaining why Education (1) and Cooking (2) coverage is almost empty compared to Gaming (51). Keep `mostPopular` supplementary only.
-   - **Only 50 videos per chart:** `MAX_RESULTS` is capped at one API page (`50`). Pagination via `nextPageToken` is untested for LK charts.
-   - **No channels added yet to `data/manual_topics.csv`:** Populate a reviewed, balanced roster of **~30 Sri Lanka-oriented YouTube channels** (~10 Gaming, ~10 Education, ~10 Cooking) so `collect_channels()` pulls recent uploads cheaply via upload playlists (`1` quota unit per call) plus batched `videos.list` metadata lookups where needed.
-   - **Bounded daily search supplement:** Optionally supplement the channel roster with at most **9 `search.list` calls/day** (rotating category and English/Sinhala/Romanised queries within quota). Preserve search provenance and explicitly note that `regionCode=LK` establishes *availability* in Sri Lanka, not verified Sri Lankan audience demand.
+   - **Done 2026-12-26:** all chart pages are read (up to 200 videos each).
+   - **Done 2026-12-26:** 30 channels are followed. Original plan: Populate a reviewed, balanced roster of **~30 Sri Lanka-oriented YouTube channels** (~10 Gaming, ~10 Education, ~10 Cooking) so `collect_channels()` pulls recent uploads cheaply via upload playlists (`1` quota unit per call) plus batched `videos.list` metadata lookups where needed.
+   - **Done 2026-12-26:** 9 searches a day; YouTube now allows 100 a day, separate from the other quota. Original plan: Optionally supplement the channel roster with at most **9 `search.list` calls/day** (rotating category and English/Sinhala/Romanised queries within quota). Preserve search provenance and explicitly note that `regionCode=LK` establishes *availability* in Sri Lanka, not verified Sri Lankan audience demand.
    - **30-day retention purge must run independently:** Currently `db.purge_old_reference_videos(con)` only runs at the end of `youtube.run()` and is skipped if `YOUTUBE_API_KEY` is missing or an error occurs. Run 30-day refresh/deletion maintenance unconditionally on every collection run (even without credentials) and also filter expired rows at query time.
 
 5. **Scheduling, Dependable Collection & Run Ledger (`collect.py`, `.github/workflows/collect_trends.yml`)**
@@ -62,6 +58,35 @@
      - Add a `collection_runs` (or `source_runs`) SQLite table recording source ID, start/end timestamps, status (`success`, `empty_success`, `failed`, `skipped`), accepted/rejected/duplicate counts, error details, and YouTube API quota units consumed.
      - Prevent overlapping collector runs (process lock / DB guard).
      - Add bounded retries, incremental fetching, transactional writes, and per-source failure isolation so one failing feed never aborts other sources.
+
+### 28. Video performance relative to channel size (`collectors/youtube.py`, `database/db.py`)
+
+**Problem:** `reference_videos` has no views or subscriber counts, so a video that flopped and one that took off look the same. 1M views is excellent for a small channel and ordinary for a very large one.
+
+**Checked 2026-12-26** (live, read-only fetch for the 71 stored videos from 64 channels; all returned both numbers; median video age 3 days):
+
+| Channel subscribers | Videos | Median views ÷ subscribers |
+|---|---|---|
+| under 10k | 2 (too few to trust) | 65 |
+| 10k–100k | 24 | 1.36 |
+| 100k–1M | 26 | 0.28 |
+| 1M and over | 19 | 0.28 |
+
+**Collect**
+- [x] `viewCount` (also `likeCount`, `commentCount`): add `statistics` to the `part` of the existing `videos.list` chart calls (no extra quota).
+- [x] `subscriberCount`: `channels.list?part=statistics`, up to 50 channel IDs per call (1 quota unit per call).
+- [x] Followed-channel uploads come from `playlistItems`, which has no statistics: add a batched `videos.list` call for them.
+- [x] Video duration (`contentDetails`), so Shorts and long videos can be compared separately.
+- [x] Save the time the counts were read. Keep a history per run (video ID, time, views) so growth can be measured, under the same 30-day purge.
+- [x] Allow missing values: channels can hide subscriber counts, and likes or comments can be absent. Counts from YouTube are rounded.
+
+**Measure**
+- [x] Do not use views ÷ subscribers alone across all sizes: it is normally higher for small channels. Compare a video with channels of a similar size, or better, with the same channel's median recent views.
+- [x] Account for age: a 1-day-old and a 2-week-old video are not comparable on total views. Compare at similar ages, or use growth between runs.
+- [x] Set a minimum subscriber count (a 145-subscriber channel scored 111×) and use medians, because of outliers (one video had 221M views on 121k subscribers).
+- [x] Remember that the popular chart only holds videos that are already doing well. A channel's own uploads give the "normal" to compare against.
+
+**Policy:** a performance ratio is a derived metric from YouTube API data (Developer Policies III.E.4.h), so include it in the derived-metrics application (Step 9 above) and put it behind a setting.
 
 ---
 
@@ -82,7 +107,7 @@
      - `scoring_eligible` boolean
    - Preserve legacy rows during migration without fabricating missing timestamps; legacy rows become score-eligible only after verifiable recollection or manual review.
 
-8. **Sinhala and Tamil combining marks (vowel signs) are stripped (`database/db.py`, `retrieval/rank.py`)**
+8. **[Done 2026-12-26] Sinhala and Tamil combining marks (vowel signs) are stripped (`database/db.py`, `retrieval/rank.py`)**
    - `db.normalise()` uses `re.sub(r"[^\w\s]", " ", text.lower())` and `rank.tokens()` uses `re.findall(r"\w+", ...)`. Python's `\w` excludes Unicode combining marks (`Mn`/`Mc`), which strips Sinhala/Tamil vowel modifiers and halant/virama characters, corrupting `topic_key` deduplication and splitting words in keyword matching.
    - **Upgrade:** Normalize with Unicode NFC and preserve combining marks alongside letters/numbers (e.g., `unicodedata.category` filtering or `regex` `\p{L}\p{M}\p{N}`) across both `db.normalise()` and `rank.tokens()`.
 
@@ -157,7 +182,7 @@
 
 ## 5. Idea Generation & Wording (`ideas.py`)
 
-18. **Prompt claim risk & unhandled exceptions in `ideas.py`**
+18. **[Done 2026-12-26, except checking the default model] Prompt claim risk & unhandled exceptions in `ideas.py`**
     - The optional Anthropic prompt (`ideas.py:61-62`) explicitly permits calling topics *"rising"* or *"viral"* when `lifecycle` is merely `new` or `sustained`. Remove unsupported momentum wording and restrict claims strictly to dated observed evidence.
     - The API call (`client.messages.create(...)` on lines 65–67) is **outside** the `try/except` block, so API errors, timeouts, or bad keys crash the entire `analyse()` request instead of falling back to `template_ideas()`.
     - Default `LLM_MODEL = "claude-sonnet-5-5"` in `config.py` should be verified/updated or aligned behind a clean optional writer interface consistent with the main backend.
@@ -209,7 +234,7 @@
 
 ## 8. Documentation & Repository Hygiene
 
-25. **Broken file links in `docs/what each file does.md`:** File paths currently point to an old directory (`C:/Users/Janith/Desktop/trend-intelligence/...`) instead of `Research-backend/trend-intelligence/...`.
+25. **[Done 2026-12-26] Broken file links in `docs/what each file does.md`:** File paths currently point to an old directory (`C:/Users/Janith/Desktop/trend-intelligence/...`) instead of `Research-backend/trend-intelligence/...`.
 26. **Complete Module B technical documentation:** Document the upgraded architecture, source registry & validation records, SQLite migrations, scoring examples, evaluation results, Task Scheduler setup, and failure recovery procedures (e.g., in `Research-backend/docs/Module B/LOCAL_TRENDS_AND_FRESHNESS_PLAN.md`), and link from `trend-intelligence/README.md`, `Research-backend/docs/PROJECT_CONTEXT.md`, and `Research-backend/docs/PP1_DEMO.md`.
 27. **Git hygiene:** Commit or organize the uncommitted 2026-12-25 changes, keep `data/trends.db` and DB backups out of Git, and run `collect.py` after the DB migration and source updates so live data reflects the fixed classifier.
 

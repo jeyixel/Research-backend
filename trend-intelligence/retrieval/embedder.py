@@ -33,6 +33,11 @@ def backend_name() -> str:
     return f"sentence-transformers:{config.EMBEDDING_MODEL}" if _load_st() else "tfidf-char-ngrams (fallback)"
 
 
+def uses_model() -> bool:
+    """True when the last similarities came from the embedding model rather than TF-IDF."""
+    return _st_model is not None
+
+
 def min_similarity() -> float:
     """Relevance cut-off for the backend that produced the last similarities."""
     return config.MIN_SIMILARITY_EMBEDDING if _st_model is not None else config.MIN_SIMILARITY
@@ -59,7 +64,8 @@ def similarities(query: str, docs: list[str]) -> np.ndarray:
         # Sentence-transformers path: use normalized embeddings for fast dot-product cosine similarity
         key = tuple(docs)
         if key not in _doc_cache:
-            _doc_cache.clear()  # Keep simple single-entry cache for the active candidate set
+            if len(_doc_cache) >= 6:  # videos and topics for each of the three categories
+                _doc_cache.clear()
             _doc_cache[key] = model.encode(docs, normalize_embeddings=True)
         q = model.encode([query], normalize_embeddings=True)[0]
         sims = _doc_cache[key] @ q
